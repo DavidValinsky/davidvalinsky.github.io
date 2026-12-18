@@ -104,6 +104,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--navy);bo
 .note{border-radius:14px;padding:14px 16px;font-size:15.5px;display:none}
 .note.show{display:block}
 .note.bad{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.note.info{background:#eef3f8;border:1px solid #c7d5e5;color:#1e3a5f}
 .done{background:#fff;border-radius:24px;padding:32px 22px;margin-top:22px;text-align:center;display:none}
 .done h3{font-size:24px;font-weight:800;color:var(--navy);margin-bottom:8px}
 .small{font-size:13.5px;color:#4b5b6e;text-align:center}
@@ -383,7 +384,7 @@ $("fPhotos").addEventListener("change", function () {
 
 /* ---------- form: check and send ---------- */
 function mark(el, bad) { el.closest(".fld").classList.toggle("bad", bad); return bad; }
-function note(msg) { var n = $("formNote"); n.innerHTML = msg; n.classList.add("show"); }
+function note(msg, info) { var n = $("formNote"); n.innerHTML = msg; n.className = "note show " + (info ? "info" : "bad"); }
 $("quoteForm").addEventListener("input", function (e) { var f = e.target.closest(".fld"); if (f) f.classList.remove("bad"); });
 $("quoteForm").addEventListener("submit", function (e) {
   e.preventDefault();
@@ -415,6 +416,10 @@ $("quoteForm").addEventListener("submit", function (e) {
   } catch (x) { note('Your browser could not attach the photos. Please text them to <a href="sms:+61433446312"><strong>0433 446 312</strong></a>.'); return; }
   form.action = FORM_ENDPOINT;
   $("sendBtn").disabled = true; $("sendBtn").textContent = "Sending…";
+  note("Sending your request and photos. This can take up to a minute, please keep this page open.", true);
+  setTimeout(function () {
+    note('This is taking longer than usual. You can keep waiting, or call or text <a href="tel:+61433446312"><strong>0433 446 312</strong></a>.', true);
+  }, 75000);
   form.submit();
 });
 
@@ -422,7 +427,7 @@ if (/[?&]sent=1/.test(location.search)) {
   $("quoteForm").style.display = "none"; $("done").style.display = "block";
   history.replaceState(null, "", location.pathname + "#quote");
 }
-window.addEventListener("pageshow", function (e) { if (e.persisted) { $("sendBtn").disabled = false; $("sendBtn").textContent = "Send my request"; } });
+window.addEventListener("pageshow", function (e) { if (e.persisted) { $("sendBtn").disabled = false; $("sendBtn").textContent = "Send my request"; $("formNote").classList.remove("show"); } });
 </script>
 </body>
 </html>
