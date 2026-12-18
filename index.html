@@ -248,6 +248,7 @@ footer a{font-weight:700;font-size:17px}
     <div class="done" id="done" role="status">
       <h3>Thanks, your request is in.</h3>
       <p>I'll review your photos and get back to you soon. If it's urgent, call <a href="tel:+61433446312"><strong>0433 446 312</strong></a>.</p>
+      <p class="small" id="doneStatus" style="margin-top:14px"></p>
     </div>
   </div>
 </section>
@@ -405,29 +406,46 @@ $("quoteForm").addEventListener("submit", function (e) {
   if (!FORM_ENDPOINT) { note('Online requests are not switched on yet. Please call or text <a href="tel:+61433446312"><strong>0433 446 312</strong></a>.'); return; }
 
   $("fSubject").value = "Quote request: " + $("fCat").value + " (" + $("fSuburb").value.trim() + ")";
-  $("fNext").value = location.origin + location.pathname + "?sent=1#quote";
-  Array.prototype.slice.call(form.querySelectorAll("input[data-photo]")).forEach(function (n) { n.remove(); });
-  try {
-    photos.forEach(function (f, i) {
-      var dt = new DataTransfer(); dt.items.add(f);
-      var inp = document.createElement("input"); inp.type = "file"; inp.name = "Photo " + (i + 1); inp.className = "sr"; inp.setAttribute("data-photo", ""); inp.files = dt.files;
-      form.appendChild(inp);
-    });
-  } catch (x) { note('Your browser could not attach the photos. Please text them to <a href="sms:+61433446312"><strong>0433 446 312</strong></a>.'); return; }
-  form.action = FORM_ENDPOINT;
-  $("sendBtn").disabled = true; $("sendBtn").textContent = "Sending…";
-  note("Sending your request and photos. This can take up to a minute, please keep this page open.", true);
-  setTimeout(function () {
-    note('This is taking longer than usual. You can keep waiting, or call or text <a href="tel:+61433446312"><strong>0433 446 312</strong></a>.', true);
-  }, 75000);
-  form.submit();
+  var data = new FormData(form);
+  data.delete("_next");
+  photos.forEach(function (f, i) { data.append("Photo " + (i + 1), f, f.name); });
+
+  var btn = $("sendBtn"), uploaded = false;
+  function fail() {
+    pending = false;
+    $("done").style.display = "none"; form.style.display = "";
+    btn.disabled = false; btn.textContent = "Send my request";
+    note('Sorry, that did not go through. Please try again, or call or text <a href="tel:+61433446312"><strong>0433 446 312</strong></a>.');
+  }
+  var xhr = new XMLHttpRequest();
+  xhr.open("POST", FORM_ENDPOINT.replace("formsubmit.co/", "formsubmit.co/ajax/"));
+  xhr.setRequestHeader("Accept", "application/json");
+  xhr.timeout = 180000;
+  xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) btn.textContent = "Sending… " + Math.round(ev.loaded / ev.total * 100) + "%"; };
+  xhr.upload.onload = function () {
+    uploaded = true;
+    form.style.display = "none"; $("done").style.display = "block";
+    $("doneStatus").textContent = "Finishing up. Please keep this page open for a moment…";
+    $("done").scrollIntoView({ block: "center" });
+  };
+  xhr.onload = function () {
+    var ok = false;
+    try { ok = xhr.status >= 200 && xhr.status < 300 && String(JSON.parse(xhr.responseText).success) === "true"; } catch (x) {}
+    if (!ok) return fail();
+    pending = false;
+    if (!uploaded) { form.style.display = "none"; $("done").style.display = "block"; }
+    $("doneStatus").textContent = "Delivered. You can close this page.";
+    form.reset(); photos = []; drawPrev();
+  };
+  xhr.onerror = fail; xhr.ontimeout = fail;
+  pending = true;
+  btn.disabled = true; btn.textContent = "Sending…";
+  xhr.send(data);
 });
 
-if (/[?&]sent=1/.test(location.search)) {
-  $("quoteForm").style.display = "none"; $("done").style.display = "block";
-  history.replaceState(null, "", location.pathname + "#quote");
-}
-window.addEventListener("pageshow", function (e) { if (e.persisted) { $("sendBtn").disabled = false; $("sendBtn").textContent = "Send my request"; $("formNote").classList.remove("show"); } });
+var pending = false;
+window.addEventListener("beforeunload", function (e) { if (pending) { e.preventDefault(); e.returnValue = ""; } });
 </script>
+
 </body>
 </html>
