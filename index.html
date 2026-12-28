@@ -204,12 +204,8 @@ footer a{font-weight:700;font-size:17px}
     <h2>Tell me about the job</h2>
     <p class="lead">Takes about two minutes. I'll review your photos and get back to you, usually by phone or text.</p>
 
-    <form id="quoteForm" method="POST" enctype="multipart/form-data" novalidate>
-      <input type="hidden" name="_subject" id="fSubject" value="New quote request">
-      <input type="hidden" name="_template" value="table">
-      <input type="hidden" name="_captcha" value="false">
-      <input type="hidden" name="_next" id="fNext" value="">
-      <input type="text" name="_honey" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <form id="quoteForm" novalidate>
+      <input type="text" id="fTrap" name="website" class="sr" tabindex="-1" autocomplete="off" aria-hidden="true">
 
       <div class="two">
         <div class="fld"><label for="fName">Full name</label><input type="text" id="fName" name="Name" autocomplete="name" placeholder="John Smith" required><span class="err">Please enter your name.</span></div>
@@ -276,12 +272,11 @@ footer a{font-weight:700;font-size:17px}
 <script>
 /* ------------------------------------------------------------------
    WHERE QUOTE REQUESTS GO
-   Paste David's FormSubmit address here, e.g.
-   "https://formsubmit.co/abc123def456..."  (the random code FormSubmit
-   emails after the first activation, so the real email never appears
-   in this file). While it is empty the form asks people to call.
+   The address of the small Google Apps Script in David's own Google
+   account. It emails each request to him with the photos attached.
+   While it is empty the form asks people to call.
 ------------------------------------------------------------------- */
-var FORM_ENDPOINT = "https://formsubmit.co/5498c574470a3602dbf6a9a8ac28862e";
+var FORM_ENDPOINT = "https://script.google.com/macros/s/AKfycbwAF6XnStcylJhxfACYnL6QgidTsEWv1lsfZbX9Mw_1Q3SfkuX8fLcBk6i1OKcS8-e1/exec";
 var MAX_PHOTOS = 8, MAX_SIDE = 1600, MAX_TOTAL = 9 * 1024 * 1024;
 
 var services = {
@@ -404,30 +399,42 @@ $("quoteForm").addEventListener("submit", function (e) {
   if (total > MAX_TOTAL) { note("Those photos are too large to send together. Please remove one or two and try again."); return; }
   if (!FORM_ENDPOINT) { note('Online requests are not switched on yet. Please call or text <a href="tel:+61433446312"><strong>0433 446 312</strong></a>.'); return; }
 
-  $("fSubject").value = "Quote request: " + $("fCat").value + " (" + $("fSuburb").value.trim() + ")";
-  $("fNext").value = location.origin + location.pathname + "?sent=1#quote";
-  Array.prototype.slice.call(form.querySelectorAll("input[data-photo]")).forEach(function (n) { n.remove(); });
-  try {
-    photos.forEach(function (f, i) {
-      var dt = new DataTransfer(); dt.items.add(f);
-      var inp = document.createElement("input"); inp.type = "file"; inp.name = "Photo " + (i + 1); inp.className = "sr"; inp.setAttribute("data-photo", ""); inp.files = dt.files;
-      form.appendChild(inp);
+  var btn = $("sendBtn"), timing = form.querySelector('input[name="Timing"]:checked');
+  function fail() {
+    btn.disabled = false; btn.textContent = "Send my request";
+    note('Sorry, that did not go through. Please try again, or call or text <a href="tel:+61433446312"><strong>0433 446 312</strong></a>.');
+  }
+  function b64(file) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(String(r.result).split(",")[1]); };
+      r.onerror = reject; r.readAsDataURL(file);
     });
-  } catch (x) { note('Your browser could not attach the photos. Please text them to <a href="sms:+61433446312"><strong>0433 446 312</strong></a>.'); return; }
-  form.action = FORM_ENDPOINT;
-  $("sendBtn").disabled = true; $("sendBtn").textContent = "Sending…";
-  note("Sending your request and photos. This can take up to a minute, please keep this page open.", true);
-  setTimeout(function () {
-    note('This is taking longer than usual. You can keep waiting, or call or text <a href="tel:+61433446312"><strong>0433 446 312</strong></a>.', true);
-  }, 75000);
-  form.submit();
+  }
+  btn.disabled = true; btn.textContent = "Sending…";
+  note("Sending your request and photos…", true);
+  var ctl = window.AbortController ? new AbortController() : null;
+  var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 90000);
+  Promise.all(photos.map(b64)).then(function (list) {
+    return fetch(FORM_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      signal: ctl ? ctl.signal : undefined,
+      body: JSON.stringify({
+        website: $("fTrap").value,
+        name: $("fName").value.trim(), phone: $("fPhone").value.trim(), suburb: $("fSuburb").value.trim(),
+        email: $("fEmail").value.trim(), service: $("fCat").value, sub: $("fSub").value,
+        timing: timing ? timing.value : "", description: $("fDesc").value.trim(), photos: list
+      })
+    });
+  }).then(function (res) { return res.json(); }).then(function (out) {
+    clearTimeout(timer);
+    if (!out || out.ok !== true) return fail();
+    form.style.display = "none"; $("done").style.display = "block";
+    $("done").scrollIntoView({ block: "center" });
+    form.reset(); photos = []; drawPrev();
+  }).catch(function () { clearTimeout(timer); fail(); });
 });
-
-if (/[?&]sent=1/.test(location.search)) {
-  $("quoteForm").style.display = "none"; $("done").style.display = "block";
-  history.replaceState(null, "", location.pathname + "#quote");
-}
-window.addEventListener("pageshow", function (e) { if (e.persisted) { $("sendBtn").disabled = false; $("sendBtn").textContent = "Send my request"; $("formNote").classList.remove("show"); } });
 </script>
 </body>
 </html>
